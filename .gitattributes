@@ -1,0 +1,2 @@
+# The compiled watcher is named after the hash of its source, so line endings must not vary.
+* text=auto eol=lf

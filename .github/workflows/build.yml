@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@2.1.341
+      - name: Validate
+        run: claude plugin validate .
+      - name: Test
+        run: claude plugin test .
+      - name: Package
+        shell: powershell
+        run: ./scripts/package.ps1
+      - name: Check the compiled watcher runs
+        shell: powershell
+        run: |
+          $exe = ./dist/game-pause/watcher/build.ps1 -OutDir "$env:RUNNER_TEMP\unused"
+          if ($exe -notlike '*\watcher\bin\*') { throw "the packaged watcher was not used: $exe" }
+          & $exe --probe $PID
+          if ($LASTEXITCODE -ne 0) { throw "the watcher exited with $LASTEXITCODE" }
+      - name: Read version
+        id: version
+        shell: powershell
+        run: |
+          $version = (Get-Content .claude-plugin/plugin.json -Raw | ConvertFrom-Json).version
+          "version=$version" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - uses: actions/upload-artifact@v7
+        with:
+          name: game-pause
+          path: dist/game-pause-*.zip*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: game-pause
+          path: dist
+      - name: Publish unless this version is already out
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG is already released; raise the version in .claude-plugin/plugin.json to release again."
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "game-pause $TAG" --generate-notes
+          fi

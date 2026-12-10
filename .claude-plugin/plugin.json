@@ -1,0 +1,30 @@
+{
+  "name": "game-pause",
+  "version": "0.1.0",
+  "description": "When a full-screen game starts and needs the GPU, asks any Claude session that is working to pause, and to carry on when the game closes.",
+  "author": { "name": "Mathieu Gosbee", "url": "https://github.com/matbeedotcom" },
+  "homepage": "https://github.com/matbeedotcom/game-pause",
+  "repository": "https://github.com/matbeedotcom/game-pause",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "autoResume": {
+      "type": "boolean",
+      "title": "Resume after the game",
+      "description": "Ask paused sessions to carry on once the game has closed.",
+      "default": true
+    },
+    "games": {
+      "type": "string",
+      "title": "Always a game",
+      "description": "Program names, separated by commas, that count as a game whenever they are full screen, e.g. mygame.exe.",
+      "default": ""
+    },
+    "ignore": {
+      "type": "string",
+      "title": "Never a game",
+      "description": "Program names, separated by commas, that never count as a game, on top of browsers, video players and editors.",
+      "default": ""
+    }
+  }
+}

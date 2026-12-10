@@ -1,0 +1,4 @@
+dist/
+watcher/bin/
+.claude-plugin/types/
+tsconfig.json
