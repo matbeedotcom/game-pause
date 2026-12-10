@@ -1,6 +1,6 @@
 {
   "name": "game-pause",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "When a full-screen game starts and needs the GPU, asks any Claude session that is working to pause, and to carry on when the game closes.",
   "author": { "name": "Mathieu Gosbee", "url": "https://github.com/matbeedotcom" },
   "homepage": "https://github.com/matbeedotcom/game-pause",

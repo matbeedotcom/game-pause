@@ -16,6 +16,9 @@ foreach ($generated in '.claude-plugin\types', 'watcher\bin') {
 $exe = & "$plugin\watcher\build.ps1" -OutDir "$plugin\watcher\bin"
 
 $zip = "$dist\game-pause-$version.zip"
-Compress-Archive $plugin $zip
-"$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $(Split-Path $zip -Leaf)" | Set-Content "$zip.sha256" -Encoding ascii
+# Not Compress-Archive: in Windows PowerShell it stores paths with backslashes.
+& "$env:WINDIR\System32\tar.exe" -a -c -f $zip -C $dist game-pause
+if ($LASTEXITCODE -ne 0) { throw 'the zip could not be written' }
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+[IO.File]::WriteAllText("$zip.sha256", "$hash  $(Split-Path $zip -Leaf)`n")
 "Built $zip with $(Split-Path $exe -Leaf)"
