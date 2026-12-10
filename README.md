@@ -5,7 +5,8 @@ Claude Code 2.1.335 or newer (older versions cannot interrupt a running turn).
 
 When a game goes full screen, every Claude Code session that is working (or has background jobs running)
 gets a message asking it to stop the GPU work it started, save progress and end its turn. When the game has
-been closed for 20 seconds, the sessions that paused are asked to carry on. Idle sessions are left alone; a
+been closed for a minute, the sessions that paused are asked to carry on; relaunch it before then and they
+stay paused. Idle sessions are left alone; a
 message sent to any session during the game carries a note that the GPU is in use.
 
 ## Install
@@ -46,9 +47,12 @@ Not sure why something was or was not picked up? Put it in front and run the wat
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `autoResume` | `true` | Ask paused sessions to carry on after the game |
+| `autoResume` | `true` | Ask paused sessions to carry on after the game. `false`: they stay paused until you ask |
+| `resumeDelaySeconds` | `60` | How long the game must stay closed before sessions resume (0 to 3600). A relaunch within this time, even one still loading, keeps them paused |
 | `games` | empty | Programs that always count when full screen, e.g. `mygame.exe, other.exe` |
 | `ignore` | empty | Programs that never count |
+
+Change them with `/plugin configure game-pause@matbeedotcom` in a terminal session.
 
 ## Limits
 

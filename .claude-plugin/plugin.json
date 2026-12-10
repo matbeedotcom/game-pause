@@ -1,6 +1,6 @@
 {
   "name": "game-pause",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "When a full-screen game starts and needs the GPU, asks any Claude session that is working to pause, and to carry on when the game closes.",
   "author": { "name": "Mathieu Gosbee", "url": "https://github.com/matbeedotcom" },
   "homepage": "https://github.com/matbeedotcom/game-pause",
@@ -11,8 +11,16 @@
     "autoResume": {
       "type": "boolean",
       "title": "Resume after the game",
-      "description": "Ask paused sessions to carry on once the game has closed.",
+      "description": "Ask paused sessions to carry on once the game has closed. Off: they stay paused until you ask.",
       "default": true
+    },
+    "resumeDelaySeconds": {
+      "type": "number",
+      "title": "Wait before resuming (seconds)",
+      "description": "How long the game must stay closed before it counts as over. Relaunching it within this time keeps sessions paused.",
+      "default": 60,
+      "min": 0,
+      "max": 3600
     },
     "games": {
       "type": "string",

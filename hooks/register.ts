@@ -6,11 +6,11 @@ const IS_PAUSED = { plugin: 'game-pause', key: 'isPaused' } as const
 // Background jobs still running when the last turn ended: the session looks idle but its work goes on.
 let backgroundJobs = 0
 
-const pauseText = (game: string) =>
+const pauseText = (game: string, isResuming: boolean) =>
   `The user just started a full-screen game (${game}) and needs the GPU. Pause your work now:
 1. Start nothing new. Stop the GPU work this session started (training, rendering, inference, model servers, background jobs and subagents doing it), saving a checkpoint first where that is quick. Leave alone every process this session did not start.
 2. If stopping a job would lose a lot of work, leave it running and tell the user which one it is and roughly how long it needs.
-3. Say in two or three lines what you stopped and what is left to do, then end your turn. Do not wait, poll or schedule a wake-up: you will be told when the game closes.`
+3. Say in two or three lines what you stopped and what is left to do, then end your turn. Do not wait, poll or schedule a wake-up: ${isResuming ? 'you will be told when the game closes' : 'the user will tell you when to carry on'}.`
 
 const resumeText = (game: string) =>
   `The game (${game}) has closed and the GPU is free. Carry on with the work you paused, restarting what you stopped. If the user has since told you to do something else or to stay paused, follow that instead.`
@@ -21,7 +21,7 @@ const pausedNote = (game: string) =>
 const playingNote = (game: string) =>
   `The user is playing a full-screen game (${game}) that needs the GPU. Do not start work that uses the GPU unless the user asks for it knowing that.`
 
-async function gameStarted($: EngineInterface, game: string) {
+async function gameStarted($: EngineInterface, game: string, options: PluginOptions) {
   const { value: known } = await $.state.get(GAME)
   if (known === game) return // the plugin reloaded mid-game and its new watcher found the same game
   await $.state.set(GAME, game)
@@ -32,7 +32,7 @@ async function gameStarted($: EngineInterface, game: string) {
 
   await $.state.set(IS_PAUSED, true)
   $.ui.status(`Pausing for ${game}`)
-  await $.prompt.submit({ text: pauseText(game), wait: false })
+  await $.prompt.submit({ text: pauseText(game, options.autoResume !== false), wait: false })
 }
 
 async function gameClosed($: EngineInterface, game: string, options: PluginOptions) {
@@ -54,6 +54,7 @@ async function watch($: EngineInterface, options: PluginOptions) {
   if (build.exitCode !== 0) throw new Error(build.stderr.trim() || 'the watcher did not build')
 
   const argv = [build.stdout.trim()]
+  if (options.resumeDelaySeconds !== undefined) argv.push('--end-delay', String(Math.round(Number(options.resumeDelaySeconds))))
   if (options.ignore) argv.push('--ignore', String(options.ignore))
   if (options.games) argv.push('--games', String(options.games))
 
@@ -65,7 +66,7 @@ async function watch($: EngineInterface, options: PluginOptions) {
     for (const line of lines) {
       const { event, name } = JSON.parse(line) as { event: 'start' | 'stop'; name: string }
       // Not awaited: the prompt can take a while to enter, and the next line must still be read.
-      void (event === 'start' ? gameStarted($, name) : gameClosed($, name, options)).catch(error =>
+      void (event === 'start' ? gameStarted($, name, options) : gameClosed($, name, options)).catch(error =>
         $.ui.log(`could not handle game ${event}: ${error}`, { to: 'debug' }),
       )
     }

@@ -8,13 +8,15 @@ declare const setTimeout: (fn: () => void, ms: number) => unknown
 function world(on: On, status: SessionState['status']) {
   const lines: string[] = []
   const waiting: (() => void)[] = []
+  const argvs: (readonly string[])[] = []
   const prompts: { text: string; context?: readonly string[] }[] = []
 
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('classic.Stop', () => ({}))
   on('process.hookEnv', () => ({ value: { CLAUDE_PLUGIN_ROOT: 'C:/mod', CLAUDE_PLUGIN_DATA: 'C:/data' } }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: 'C:/data/GameWatch.exe\r\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }))
-  on('process.spawn', async function* () {
+  on('process.spawn', async function* (_, e) {
+    argvs.push(e.argv)
     for (;;) {
       while (lines.length > 0) yield { stream: 'stdout' as const, text: lines.shift()! }
       await new Promise<void>(resolve => waiting.push(resolve))
@@ -33,7 +35,7 @@ function world(on: On, status: SessionState['status']) {
     waiting.splice(0).forEach(wake => wake())
     await new Promise<void>(resolve => setTimeout(resolve, 50))
   }
-  return { prompts, say }
+  return { argvs, prompts, say }
 }
 
 const START = { cwd: 'C:/work', surface: null, isInteractive: false } as const
@@ -76,5 +78,28 @@ test('a session with only background jobs running is asked to pause', async ($, 
     background_tasks: [{ id: 'b1', type: 'shell', status: 'running', description: 'train' }],
   })
   await say('start')
+  expect(prompts.length).toBe(1)
+})
+
+test('the resume delay defaults to a minute', async ($, on) => {
+  const { argvs, say } = world(on, 'idle')
+  await $.session.start(START)
+  await say('start')
+  expect(argvs[0]).toEqual(['C:/data/GameWatch.exe', '--end-delay', '60'])
+})
+
+test('the resume delay can be changed', { options: { resumeDelaySeconds: 300 } }, async ($, on) => {
+  const { argvs, say } = world(on, 'idle')
+  await $.session.start(START)
+  await say('start')
+  expect(argvs[0]).toEqual(['C:/data/GameWatch.exe', '--end-delay', '300'])
+})
+
+test('with resuming off, a paused session stays paused', { options: { autoResume: false } }, async ($, on) => {
+  const { prompts, say } = world(on, 'busy')
+  await $.session.start(START)
+  await say('start')
+  expect(prompts[0]!.text).toContain('the user will tell you when to carry on')
+  await say('stop')
   expect(prompts.length).toBe(1)
 })

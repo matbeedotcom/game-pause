@@ -1,5 +1,6 @@
 // Watches for a full-screen game and prints one JSON line when it starts and one when it ends.
-//   GameWatch.exe [--ignore a,b] [--games c,d]     watch until the parent process exits
+//   GameWatch.exe [--ignore a,b] [--games c,d] [--end-delay seconds]
+//                                                  watch until the parent process exits
 //   GameWatch.exe --probe [pid]                    print what it sees for one process, then exit
 // Built with the C# compiler that ships with Windows (C# 5), see build.ps1.
 using System;
@@ -15,7 +16,6 @@ static class GameWatch
 {
     const int PollMs = 2000;
     const int PollsToConfirm = 2;          // full screen for ~4 s, so a flash of a window is not a game
-    const int EndGraceMs = 20000;          // a launcher handing over to the real game is one game
     const long KnownGameVram = 200L << 20; // a game Windows or Steam knows
     const long UnknownAppVram = 1L << 30;  // anything else must really be using the GPU
 
@@ -30,6 +30,10 @@ static class GameWatch
     static readonly HashSet<string> Ignore = new HashSet<string>(DefaultIgnore, StringComparer.OrdinalIgnoreCase);
     static readonly HashSet<string> Always = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+    // How long a game must be gone before it counts as closed: a relaunch, or a launcher handing over to the
+    // real game, within this time is still the same game.
+    static int endDelayMs = 60000;
+
     static int Main(string[] args)
     {
         SetProcessDPIAware();
@@ -38,6 +42,7 @@ static class GameWatch
         {
             if (args[i] == "--ignore" && i + 1 < args.Length) AddNames(Ignore, args[++i]);
             else if (args[i] == "--games" && i + 1 < args.Length) AddNames(Always, args[++i]);
+            else if (args[i] == "--end-delay" && i + 1 < args.Length) endDelayMs = int.Parse(args[++i]) * 1000;
             else if (args[i] == "--probe") return Probe(i + 1 < args.Length ? uint.Parse(args[i + 1]) : 0);
         }
         Ignore.ExceptWith(Always);
@@ -71,9 +76,11 @@ static class GameWatch
                 seen = pid != 0 && pid == candidate ? seen + 1 : (pid != 0 ? 1 : 0);
                 candidate = pid;
 
-                if (seen >= PollsToConfirm)
+                // A relaunched game counts at once, while it is still loading and not yet full screen.
+                Process next = gameName != null ? Running(gameName) : null;
+                if (next != null || seen >= PollsToConfirm)
                 {
-                    Process next = Open(pid);
+                    if (next == null) next = Open(pid);
                     if (next != null)
                     {
                         if (gameName == null) Emit("start", next.ProcessName);
@@ -86,7 +93,7 @@ static class GameWatch
                 else if (gameName != null)
                 {
                     if (endedAt == 0) endedAt = Environment.TickCount | 1;
-                    else if (pid == 0 && unchecked(Environment.TickCount - endedAt) > EndGraceMs)
+                    else if (pid == 0 && unchecked(Environment.TickCount - endedAt) >= endDelayMs)
                     {
                         Emit("stop", gameName);
                         game = null;
@@ -241,6 +248,13 @@ static class GameWatch
     {
         try { return Process.GetProcessById((int)pid); }
         catch (ArgumentException) { return null; }
+    }
+
+    static Process Running(string name)
+    {
+        foreach (Process p in Process.GetProcessesByName(name))
+            if (!HasExited(p)) return p;
+        return null;
     }
 
     // Anti-cheat can refuse the handle HasExited needs; the process list still answers.
