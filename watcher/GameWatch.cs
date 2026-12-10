@@ -1,7 +1,7 @@
 // Watches for a full-screen game and prints one JSON line when it starts and one when it ends.
-//   GameWatch.exe [--ignore a,b] [--games c,d] [--end-delay seconds]
-//                                                  watch until the parent process exits
-//   GameWatch.exe --probe [pid]                    print what it sees for one process, then exit
+//   GameWatch.exe [--never list] [--always list] [--end-delay seconds]    watch until the parent process exits
+//   GameWatch.exe [--never list] [--always list] --probe [pid]            print what it sees for one process
+// A list is program paths, folders or bare program names, separated by semicolons.
 // Built with the C# compiler that ships with Windows (C# 5), see build.ps1.
 using System;
 using System.Collections.Generic;
@@ -27,8 +27,8 @@ static class GameWatch
         "photoshop", "resolve", "mstsc", "lockapp", "steam", "steamwebhelper", "epicgameslauncher"
     };
 
-    static readonly HashSet<string> Ignore = new HashSet<string>(DefaultIgnore, StringComparer.OrdinalIgnoreCase);
-    static readonly HashSet<string> Always = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static readonly List<string> Never = new List<string>();
+    static readonly List<string> Always = new List<string>();
 
     // How long a game must be gone before it counts as closed: a relaunch, or a launcher handing over to the
     // real game, within this time is still the same game.
@@ -40,23 +40,46 @@ static class GameWatch
         Console.OutputEncoding = new UTF8Encoding(false);
         for (int i = 0; i < args.Length; i++)
         {
-            if (args[i] == "--ignore" && i + 1 < args.Length) AddNames(Ignore, args[++i]);
-            else if (args[i] == "--games" && i + 1 < args.Length) AddNames(Always, args[++i]);
+            if (args[i] == "--never" && i + 1 < args.Length) AddPrograms(Never, args[++i]);
+            else if (args[i] == "--always" && i + 1 < args.Length) AddPrograms(Always, args[++i]);
             else if (args[i] == "--end-delay" && i + 1 < args.Length) endDelayMs = int.Parse(args[++i]) * 1000;
             else if (args[i] == "--probe") return Probe(i + 1 < args.Length ? uint.Parse(args[i + 1]) : 0);
         }
-        Ignore.ExceptWith(Always);
         return Watch();
     }
 
-    static void AddNames(HashSet<string> set, string list)
+    static void AddPrograms(List<string> list, string text)
     {
-        foreach (string raw in list.Split(','))
+        foreach (string raw in text.Split(';'))
         {
-            string name = raw.Trim();
-            if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
-            if (name.Length > 0) set.Add(name);
+            // "Copy as path" in Explorer adds quotes.
+            string entry = raw.Trim().Trim('"').Trim().Replace('/', '\\').TrimEnd('\\');
+            if (entry.Length > 0) list.Add(entry);
         }
+    }
+
+    // An entry with a backslash or a drive is a program's path or a folder holding it; any other is a program's name.
+    static bool Matches(List<string> list, string path, string name)
+    {
+        foreach (string entry in list)
+        {
+            if (entry.IndexOf('\\') >= 0 || entry.EndsWith(":"))
+            {
+                if (path != null && (Same(path, entry) || path.StartsWith(entry + "\\", StringComparison.OrdinalIgnoreCase))) return true;
+            }
+            else if (Same(entry, name) || Same(entry, name + ".exe")) return true;
+        }
+        return false;
+    }
+
+    static bool IsUsuallyNotAGame(string name)
+    {
+        return Array.Exists(DefaultIgnore, known => Same(known, name));
+    }
+
+    static bool Same(string a, string b)
+    {
+        return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     }
 
     static int Watch()
@@ -127,9 +150,9 @@ static class GameWatch
     {
         string path = PathOf(pid);
         string name = NameOf(pid, path);
-        if (name == null || Ignore.Contains(name)) return false;
-        if (StartedByClaude(pid)) return false;
-        if (Always.Contains(name)) return true;
+        if (name == null || Matches(Never, path, name) || StartedByClaude(pid)) return false;
+        if (Matches(Always, path, name)) return true;
+        if (IsUsuallyNotAGame(name)) return false;
         return DedicatedVram(pid) >= (IsKnownGame(path) ? KnownGameVram : UnknownAppVram);
     }
 
@@ -295,7 +318,9 @@ static class GameWatch
         if (front) Console.WriteLine("full screen    " + IsFullScreen(window));
         Console.WriteLine("known game     " + IsKnownGame(path));
         Console.WriteLine("GPU memory MB  " + (DedicatedVram(pid) >> 20));
-        Console.WriteLine("ignored        " + (name != null && Ignore.Contains(name)));
+        Console.WriteLine("never list     " + Matches(Never, path, name));
+        Console.WriteLine("always list    " + Matches(Always, path, name));
+        Console.WriteLine("not a game     " + IsUsuallyNotAGame(name));
         Console.WriteLine("from Claude    " + StartedByClaude(pid));
         return 0;
     }

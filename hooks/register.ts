@@ -3,6 +3,10 @@ import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 const GAME = { plugin: 'game-pause', key: 'game' } as const
 const IS_PAUSED = { plugin: 'game-pause', key: 'isPaused' } as const
 
+// How long the game must stay closed for each choice of `resumeAfter`. Never still needs a delay: it is when the
+// session stops being told that a game is running.
+const DELAY_SECONDS: Record<string, number> = { '30 seconds': 30, '1 minute': 60, '2 minutes': 120, '5 minutes': 300, Never: 60 }
+
 // Background jobs still running when the last turn ended: the session looks idle but its work goes on.
 let backgroundJobs = 0
 
@@ -32,7 +36,7 @@ async function gameStarted($: EngineInterface, game: string, options: PluginOpti
 
   await $.state.set(IS_PAUSED, true)
   $.ui.status(`Pausing for ${game}`)
-  await $.prompt.submit({ text: pauseText(game, options.autoResume !== false), wait: false })
+  await $.prompt.submit({ text: pauseText(game, options.resumeAfter !== 'Never'), wait: false })
 }
 
 async function gameClosed($: EngineInterface, game: string, options: PluginOptions) {
@@ -40,7 +44,7 @@ async function gameClosed($: EngineInterface, game: string, options: PluginOptio
   await $.state.set(GAME, null)
   await $.state.set(IS_PAUSED, false)
   $.ui.status(undefined)
-  if (isPaused && options.autoResume !== false) {
+  if (isPaused && options.resumeAfter !== 'Never') {
     await $.prompt.submit({ text: resumeText(game), wait: false })
   }
 }
@@ -53,10 +57,9 @@ async function watch($: EngineInterface, options: PluginOptions) {
   )
   if (build.exitCode !== 0) throw new Error(build.stderr.trim() || 'the watcher did not build')
 
-  const argv = [build.stdout.trim()]
-  if (options.resumeDelaySeconds !== undefined) argv.push('--end-delay', String(Math.round(Number(options.resumeDelaySeconds))))
-  if (options.ignore) argv.push('--ignore', String(options.ignore))
-  if (options.games) argv.push('--games', String(options.games))
+  const argv = [build.stdout.trim(), '--end-delay', String(DELAY_SECONDS[String(options.resumeAfter)] ?? 60)]
+  if (options.neverPauseFor) argv.push('--never', String(options.neverPauseFor))
+  if (options.alwaysPauseFor) argv.push('--always', String(options.alwaysPauseFor))
 
   let pending = ''
   for await (const { stream, text } of $.process.spawn({ argv })) {

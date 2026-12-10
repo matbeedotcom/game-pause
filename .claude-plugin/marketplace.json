@@ -1,5 +1,5 @@
 {
   "name": "matbeedotcom",
   "owner": { "name": "Mathieu Gosbee" },
-  "plugins": [{ "name": "game-pause", "source": "./" }]
+  "plugins": [{ "name": "game-pause", "source": "./", "author": { "name": "Mathieu Gosbee" } }]
 }

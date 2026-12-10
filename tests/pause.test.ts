@@ -88,14 +88,14 @@ test('the resume delay defaults to a minute', async ($, on) => {
   expect(argvs[0]).toEqual(['C:/data/GameWatch.exe', '--end-delay', '60'])
 })
 
-test('the resume delay can be changed', { options: { resumeDelaySeconds: 300 } }, async ($, on) => {
+test('the resume delay can be changed', { options: { resumeAfter: '5 minutes' } }, async ($, on) => {
   const { argvs, say } = world(on, 'idle')
   await $.session.start(START)
   await say('start')
   expect(argvs[0]).toEqual(['C:/data/GameWatch.exe', '--end-delay', '300'])
 })
 
-test('with resuming off, a paused session stays paused', { options: { autoResume: false } }, async ($, on) => {
+test('with resuming off, a paused session stays paused', { options: { resumeAfter: 'Never' } }, async ($, on) => {
   const { prompts, say } = world(on, 'busy')
   await $.session.start(START)
   await say('start')
@@ -103,3 +103,14 @@ test('with resuming off, a paused session stays paused', { options: { autoResume
   await say('stop')
   expect(prompts.length).toBe(1)
 })
+
+test(
+  'the program lists reach the watcher as typed',
+  { options: { neverPauseFor: 'C:\\Tools\\Viewer.exe; D:\\Emulators', alwaysPauseFor: 'mygame.exe' } },
+  async ($, on) => {
+    const { argvs, say } = world(on, 'idle')
+    await $.session.start(START)
+    await say('start')
+    expect(argvs[0]!.slice(3)).toEqual(['--never', 'C:\\Tools\\Viewer.exe; D:\\Emulators', '--always', 'mygame.exe'])
+  },
+)

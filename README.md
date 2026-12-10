@@ -36,23 +36,32 @@ The window in front covers the whole monitor for about 4 seconds, and the progra
 
 - is a game Windows Game Bar or Steam knows, using at least 200 MB of GPU memory, or
 - is any other program using at least 1 GB of GPU memory, or
-- is on your own "Always a game" list.
+- is on your own "Always pause" list.
 
-Browsers, video players, editors such as Blender and Unity, and anything Claude started itself never count.
+Browsers, video players, editors such as Blender and Unity, and anything Claude started itself do not count, nor does
+anything on your exceptions list.
 
 Not sure why something was or was not picked up? Put it in front and run the watcher with `--probe`
 (`GameWatch-*.exe` in the plugin's data folder).
 
 ## Options
 
+In the desktop app, open the plugin and choose **Settings**; in a terminal session, run
+`/plugin configure game-pause@matbeedotcom`. New sessions use the new values.
+
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `autoResume` | `true` | Ask paused sessions to carry on after the game. `false`: they stay paused until you ask |
-| `resumeDelaySeconds` | `60` | How long the game must stay closed before sessions resume (0 to 3600). A relaunch within this time, even one still loading, keeps them paused |
-| `games` | empty | Programs that always count when full screen, e.g. `mygame.exe, other.exe` |
-| `ignore` | empty | Programs that never count |
+| Resume Claude after the game closes (`resumeAfter`) | `1 minute` | `30 seconds`, `1 minute`, `2 minutes`, `5 minutes` or `Never`. A relaunch within this time, even one still loading, keeps Claude paused. With `Never` it stays paused until you ask |
+| Exceptions: never pause for these programs (`neverPauseFor`) | empty | Programs that are not games |
+| Always pause for these programs (`alwaysPauseFor`) | empty | Games that are not detected by themselves; they count whenever they are full screen |
 
-Change them with `/plugin configure game-pause@matbeedotcom` in a terminal session.
+Both lists are separated by semicolons, and each entry is one of
+
+- a program's path: `C:\Tools\Viewer.exe` (quotes from Explorer's "Copy as path" are fine)
+- a folder, for every program in it: `D:\Emulators`
+- a program's name, wherever it is: `viewer.exe`
+
+A program on both lists never pauses Claude.
 
 ## Limits
 
